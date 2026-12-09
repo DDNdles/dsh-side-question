@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "title": "Question annexe",
+    "description": "Sélectionnez du texte et cliquez sur Question annexe (Ctrl+E) pour ouvrir un fil léger dans la barre latérale droite avec aperçu de citation natif et contexte local borné",
+    "detail": "docs/DETAIL.md"
+  },
+  "pill": {
+    "quote": "Citer",
+    "sideQuestion": "Question annexe"
+  },
+  "tab": {
+    "title": "Question annexe"
+  },
+  "panel": {
+    "clear": "Effacer",
+    "emptyTitle": "Poser une question annexe",
+    "emptyHint": "Envoie uniquement la citation et l'extrait local, jamais tout l'historique",
+    "placeholder": "Question sur la citation…",
+    "placeholderNoQuote": "Poser une question annexe…",
+    "send": "Envoyer",
+    "stop": "Arrêter",
+    "removeQuote": "Retirer la citation",
+    "copy": "Copier",
+    "copied": "Copié",
+    "aborted": "Arrêté",
+    "thinking": "Réflexion…",
+    "errorFallback": "Échec de la requête"
+  },
+  "shortcut": {
+    "label": "Ouvrir Question annexe",
+    "noSession": "Aucune conversation active"
+  }
+}

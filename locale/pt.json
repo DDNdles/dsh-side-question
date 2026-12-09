@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "title": "Pergunta lateral",
+    "description": "Selecione qualquer texto e clique em Pergunta lateral (Ctrl+E) para abrir um chat leve na barra direita com prévia de citação nativa e contexto local limitado",
+    "detail": "docs/DETAIL.md"
+  },
+  "pill": {
+    "quote": "Citar",
+    "sideQuestion": "Pergunta lateral"
+  },
+  "tab": {
+    "title": "Pergunta lateral"
+  },
+  "panel": {
+    "clear": "Limpar",
+    "emptyTitle": "Faça uma pergunta lateral",
+    "emptyHint": "Envia apenas a citação e o trecho local, nunca toda a conversa",
+    "placeholder": "Pergunte sobre a citação…",
+    "placeholderNoQuote": "Digite uma pergunta lateral…",
+    "send": "Enviar",
+    "stop": "Parar",
+    "removeQuote": "Remover citação",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "aborted": "Interrompido",
+    "thinking": "Pensando…",
+    "errorFallback": "Falha na solicitação"
+  },
+  "shortcut": {
+    "label": "Abrir Pergunta lateral",
+    "noSession": "Nenhuma conversa ativa"
+  }
+}

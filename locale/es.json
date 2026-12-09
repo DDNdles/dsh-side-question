@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "title": "Pregunta lateral",
+    "description": "Selecciona cualquier texto y haz clic en Pregunta lateral (Ctrl+E) para abrir un chat ligero en la barra derecha con vista previa de citas y contexto local acotado",
+    "detail": "docs/DETAIL.md"
+  },
+  "pill": {
+    "quote": "Citar",
+    "sideQuestion": "Pregunta lateral"
+  },
+  "tab": {
+    "title": "Pregunta lateral"
+  },
+  "panel": {
+    "clear": "Limpiar",
+    "emptyTitle": "Haz una pregunta lateral rápida",
+    "emptyHint": "Envía solo tu cita y el fragmento local, nunca toda la conversación",
+    "placeholder": "Pregunta sobre la cita…",
+    "placeholderNoQuote": "Escribe una pregunta lateral…",
+    "send": "Enviar",
+    "stop": "Detener",
+    "removeQuote": "Quitar cita",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "aborted": "Detenido",
+    "thinking": "Pensando…",
+    "errorFallback": "Error en la solicitud"
+  },
+  "shortcut": {
+    "label": "Abrir pregunta lateral",
+    "noSession": "No hay ninguna conversación activa"
+  }
+}

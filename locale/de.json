@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "title": "Seitenfrage",
+    "description": "Text in einer Antwort markieren und per Seitenfrage (Ctrl+E) einen kompakten Frage-Tab in der rechten Seitenleiste öffnen — mit nativer Zitatvorschau und begrenztem lokalem Kontext",
+    "detail": "docs/DETAIL.md"
+  },
+  "pill": {
+    "quote": "Zitieren",
+    "sideQuestion": "Seitenfrage"
+  },
+  "tab": {
+    "title": "Seitenfrage"
+  },
+  "panel": {
+    "clear": "Leeren",
+    "emptyTitle": "Kurze Seitenfrage stellen",
+    "emptyHint": "Sendet nur das Zitat und einen lokalen Ausschnitt — nie den gesamten Verlauf",
+    "placeholder": "Frage zum Zitat stellen…",
+    "placeholderNoQuote": "Seitenfrage eingeben…",
+    "send": "Senden",
+    "stop": "Stopp",
+    "removeQuote": "Zitat entfernen",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "aborted": "Gestoppt",
+    "thinking": "Denkt nach…",
+    "errorFallback": "Anfrage fehlgeschlagen"
+  },
+  "shortcut": {
+    "label": "Seitenfrage öffnen",
+    "noSession": "Keine aktive Unterhaltung verfügbar"
+  }
+}
