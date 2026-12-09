@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "侧边提问",
-    "description": "选中对话中的任意文本，点击悬浮按钮或按 Ctrl+E 即可在右侧边栏打开轻量侧边提问，前端展示原生引用卡片，仅携带引用与局部上下文，不塞入整段对话历史",
+    "description": "依赖 dsh-sidebar-chat，在对话中选中文本点击侧边提问（Ctrl+E）即可在右侧原生侧边栏打开独立对话并自动插入原生引用，仅携带局部上下文，不塞入整段对话历史",
     "detail": "docs/DETAIL.zh.md"
   },
   "pill": {
@@ -10,21 +10,6 @@
   },
   "tab": {
     "title": "侧边提问"
-  },
-  "panel": {
-    "clear": "清空",
-    "emptyTitle": "选中对话内容，在侧边随时追问",
-    "emptyHint": "仅发送当前引用与局部片段，不塞入整段主对话上下文",
-    "placeholder": "就引用内容提问…",
-    "placeholderNoQuote": "输入侧边问题…",
-    "send": "发送",
-    "stop": "停止",
-    "removeQuote": "移除引用",
-    "copy": "复制",
-    "copied": "已复制",
-    "aborted": "已停止生成",
-    "thinking": "正在思考…",
-    "errorFallback": "提问失败，请稍后重试"
   },
   "shortcut": {
     "label": "打开侧边提问",

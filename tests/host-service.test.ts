@@ -1,140 +1,115 @@
-import { describe, expect, test } from 'vitest';
-import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm';
-import { SideQuestionService } from '../src/host/service.js';
-import { SideQuestionRpcService } from '../src/host/rpc.js';
+import { describe, expect, it, vi } from 'vitest';
+import type { Context } from '@deepseek-ai/cordis';
+import type { SessionEvent } from '@deepseek-ai/dsh-session';
+import { SideQuestionContextService } from '../src/host/service.js';
 
-function createMockContext(chunks: StreamChunk[], delayMs = 5) {
-  const captured: GenerateOptions[] = [];
-  const services = new Map<string, unknown>();
-  services.set('llm', {
-    async *stream(options: GenerateOptions) {
-      captured.push(options);
-      for (const chunk of chunks) {
-        if (options.signal?.aborted) {
-          throw new Error('Aborted');
-        }
-        if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
-        yield chunk;
-      }
-    },
-  });
-  services.set('agentDefaultModel', {
-    currentSelection: () => ({ provider: 'deepseek', model: 'deepseek-chat' }),
-  });
-  const ctx = {
-    get: (name: string) => services.get(name),
-    logger: { warn: () => undefined },
-  };
-  return { ctx, captured, services };
+function makeTurnEvents(turn: number, userText: string, assistantText: string): SessionEvent[] {
+  return [
+    { type: 'turn/start', seq: turn * 10, time: turn * 1000, data: { turn } } as unknown as SessionEvent,
+    {
+      type: 'user/message',
+      seq: turn * 10 + 1,
+      time: turn * 1000 + 1,
+      surfaceOp: 'append',
+      data: { source: { kind: 'user' }, content: [{ type: 'text', text: userText }] },
+    } as unknown as SessionEvent,
+    {
+      type: 'assistant/message',
+      seq: turn * 10 + 2,
+      time: turn * 1000 + 2,
+      surfaceOp: 'append',
+      data: { turn, message: { content: [{ type: 'text', text: assistantText }] } },
+    } as unknown as SessionEvent,
+    { type: 'turn/end', seq: turn * 10 + 3, time: turn * 1000 + 3, data: { turn } } as unknown as SessionEvent,
+  ];
 }
 
-describe('host SideQuestionService & RPC', () => {
-  test('streams deltas via start + poll and sends ONLY bounded local context', async () => {
-    const { ctx, captured } = createMockContext([
-      { type: 'block-start', index: 0, blockType: 'text' },
-      { type: 'text-delta', index: 0, text: 'Double ' },
-      { type: 'text-delta', index: 0, text: 'buffering.' },
-      { type: 'block-end', index: 0, block: { type: 'text', text: 'Double buffering.' } },
-      { type: 'finish', reason: { kind: 'stop' } },
-    ]);
-    const service = new SideQuestionService(ctx as never);
+describe('host/service', () => {
+  it('attaches ONLY the single matching turn excerpt and never leaks unrelated parent turns', async () => {
+    const selectedModels: unknown[] = [];
+    const ctx = {
+      get(name: string) {
+        if (name === 'agents') {
+          return {
+            get(id: string) {
+              if (id === 'parent-1') {
+                return { model: { current: () => ({ provider: 'deepseek', model: 'deepseek-reasoner' }) } };
+              }
+              if (id === 'side-1') {
+                return { model: { select: (sel: unknown) => selectedModels.push(sel) } };
+              }
+              return undefined;
+            },
+          };
+        }
+        return undefined;
+      },
+    } as unknown as Context;
 
-    // Feed multiple parent turns into the live ring
-    service.onSessionEvent(
-      { id: 's1' as never },
-      { type: 'turn/start', seq: 1, time: 1, data: { turn: 1 } } as never,
-    );
-    service.onSessionEvent(
-      { id: 's1' as never },
-      { type: 'user/message', seq: 2, time: 2, surfaceOp: 'append', data: { content: [{ type: 'text', text: 'Old secret turn' }] } } as never,
-    );
-    service.onSessionEvent(
-      { id: 's1' as never },
-      { type: 'assistant/message', seq: 3, time: 3, surfaceOp: 'append', data: { turn: 1, message: { content: [{ type: 'text', text: 'Old secret reply' }] } } } as never,
-    );
-    service.onSessionEvent(
-      { id: 's1' as never },
-      { type: 'turn/end', seq: 4, time: 4, data: { turn: 1, reason: { kind: 'completed' } } } as never,
-    );
-
-    service.onSessionEvent(
-      { id: 's1' as never },
-      { type: 'turn/start', seq: 5, time: 5, data: { turn: 2 } } as never,
-    );
-    service.onSessionEvent(
-      { id: 's1' as never },
-      { type: 'user/message', seq: 6, time: 6, surfaceOp: 'append', data: { content: [{ type: 'text', text: 'Explain React alternate' }] } } as never,
-    );
-    service.onSessionEvent(
-      { id: 's1' as never },
-      { type: 'assistant/message', seq: 7, time: 7, surfaceOp: 'append', data: { turn: 2, message: { content: [{ type: 'text', text: 'React alternate links current and workInProgress trees.' }] } } } as never,
-    );
-    service.onSessionEvent(
-      { id: 's1' as never },
-      { type: 'turn/end', seq: 8, time: 8, data: { turn: 2, reason: { kind: 'completed' } } } as never,
-    );
-
-    const started = await service.start({
-      sessionId: 's1',
-      question: 'What is workInProgress?',
-      quote: 'workInProgress trees',
-    });
-    expect(started.model).toBe('deepseek-chat');
-
-    let text = '';
-    let offset = 0;
-    let done = false;
-    for (let i = 0; i < 20 && !done; i++) {
-      const res = await service.poll({ requestId: started.requestId, offset });
-      text += res.delta;
-      offset = res.offset;
-      done = res.done;
+    const service = new SideQuestionContextService(ctx);
+    const parent = { id: 'parent-1' as never };
+    for (const event of [
+      ...makeTurnEvents(1, 'Unrelated secret turn 1', 'SECRET_HISTORY_DO_NOT_INCLUDE'),
+      ...makeTurnEvents(2, 'Explain alternate fiber', 'React maintains a double-buffered alternate fiber tree for work-in-progress commits.'),
+      ...makeTurnEvents(3, 'Another unrelated turn', 'ANOTHER_SECRET_TURN_3'),
+    ]) {
+      service.onSessionEvent(parent, event);
     }
 
-    expect(done).toBe(true);
-    expect(text).toBe('Double buffering.');
-    expect(captured).toHaveLength(1);
-    expect(captured[0]?.system).toContain('Explain React alternate');
-    expect(captured[0]?.system).not.toContain('Old secret');
-    expect(captured[0]?.messages).toHaveLength(1);
+    const result = await service.attachContext({
+      sideSessionId: 'side-1',
+      parentSessionId: 'parent-1',
+      quote: 'alternate fiber tree',
+    });
 
-    service.dispose();
+    expect(result).toEqual({ attached: true, inheritedModel: true });
+    expect(selectedModels).toEqual([{ provider: 'deepseek', model: 'deepseek-reasoner' }]);
+
+    const sideSection = service.renderSystemSection('side-1');
+    expect(sideSection).toContain('alternate fiber tree');
+    expect(sideSection).toContain('Explain alternate fiber');
+    expect(sideSection).not.toContain('SECRET_HISTORY_DO_NOT_INCLUDE');
+    expect(sideSection).not.toContain('ANOTHER_SECRET_TURN_3');
+
+    // Normal sessions receive zero injected prompt content
+    expect(service.renderSystemSection('parent-1')).toBe('');
+    expect(service.renderSystemSection('unrelated-session')).toBe('');
   });
 
-  test('cancel aborts an in-flight stream cleanly', async () => {
-    const { ctx } = createMockContext([
-      { type: 'block-start', index: 0, blockType: 'text' },
-      { type: 'text-delta', index: 0, text: 'Part 1' },
-      { type: 'text-delta', index: 0, text: 'Part 2' },
-    ], 80);
-    const service = new SideQuestionService(ctx as never);
+  it('uses bounded DOM sourceExcerpt without querying session history when provided', async () => {
+    const queryRead = vi.fn();
+    const ctx = {
+      get(name: string) {
+        if (name === 'sessionQuery') return { read: queryRead };
+        return undefined;
+      },
+    } as unknown as Context;
 
-    const started = await service.start({ sessionId: 's2', question: 'Slow question' });
-    const cancelled = service.cancel({ requestId: started.requestId });
-    expect(cancelled.cancelled).toBe(true);
+    const service = new SideQuestionContextService(ctx);
+    const res = await service.attachContext({
+      sideSessionId: 'side-2',
+      parentSessionId: 'parent-2',
+      quote: 'bounded window',
+      sourceExcerpt: 'Surrounding paragraph explaining how bounded window extraction keeps side questions tiny.',
+    });
 
-    const polled = await service.poll({ requestId: started.requestId, offset: 0 });
-    expect(polled.done).toBe(true);
-    expect(polled.aborted).toBe(true);
-    service.dispose();
+    expect(res.attached).toBe(true);
+    expect(queryRead).not.toHaveBeenCalled();
+    expect(service.renderSystemSection('side-2')).toContain('bounded window');
   });
 
-  test('RPC rejects unauthorized peers and validates payloads', async () => {
-    const { ctx } = createMockContext([]);
-    const service = new SideQuestionService(ctx as never);
-    const rpc = Object.create(SideQuestionRpcService.prototype) as SideQuestionRpcService;
-    (rpc as unknown as { service: SideQuestionService; ctx: unknown }).service = service;
-    (rpc as unknown as { ctx: unknown }).ctx = {
-      invocation: { peer: { principal: { kind: 'guest' }, interactions: 'answer' } },
-    };
+  it('cleans up stored side-question context when the session is disposed', async () => {
+    const ctx = { get: () => undefined } as unknown as Context;
+    const service = new SideQuestionContextService(ctx);
+    await service.attachContext({
+      sideSessionId: 'side-3',
+      parentSessionId: 'parent-3',
+      quote: 'cleanup test',
+      sourceExcerpt: 'This is a cleanup test excerpt.',
+    });
 
-    await expect(rpc.start({ sessionId: 's1', question: 'hi' })).rejects.toThrow(/Owner interaction permission/);
-
-    (rpc as unknown as { ctx: unknown }).ctx = {
-      invocation: { peer: { principal: { kind: 'owner' }, interactions: 'answer' } },
-    };
-    await expect(rpc.start({ sessionId: '', question: 'hi' })).rejects.toThrow(/sessionId and question are required/);
-
-    service.dispose();
+    expect(service.renderSystemSection('side-3')).toContain('cleanup test');
+    service.onSessionDisposed({ id: 'side-3' as never });
+    expect(service.renderSystemSection('side-3')).toBe('');
   });
 });

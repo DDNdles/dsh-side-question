@@ -1,152 +1,199 @@
-import React from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, test, vi } from 'vitest';
-
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
-  QuotePreview: ({ text, removal }: { text: string; removal?: { label: string } }) =>
-    React.createElement(
-      'span',
-      { 'data-quote-preview': '', 'data-removable': removal ? 'true' : undefined },
-      text,
-    ),
-  MarkdownText: ({ text, streaming }: { text: string; streaming?: boolean }) =>
-    React.createElement('div', { 'data-markdown-text': '', 'data-streaming': String(Boolean(streaming)) }, text),
-  IconQuestionOutlineRegular: () => React.createElement('svg', { 'data-icon': 'question' }),
-  IconSendOutlineRegular: () => React.createElement('svg', { 'data-icon': 'send' }),
-  IconStopFillRegular: () => React.createElement('svg', { 'data-icon': 'stop' }),
-  IconTrashOutlineRegular: () => React.createElement('svg', { 'data-icon': 'trash' }),
-  IconCopyOutlineRegular: () => React.createElement('svg', { 'data-icon': 'copy' }),
-  IconCheckOutlineRegular: () => React.createElement('svg', { 'data-icon': 'check' }),
-}));
-
-import { apply, PLUGIN_ID, TAB_KIND } from '../src/client/index.js';
+import { apply, inject, PLUGIN_ID, type ClientContext } from '../src/client/index.js';
 import { SelectionPill } from '../src/client/SelectionPill.js';
-import { SideQuestionPanel } from '../src/client/SideQuestionPanel.js';
-import { SideQuestionStore } from '../src/client/store.js';
 
-describe('client UI & registrations', () => {
-  test('apply registers right-sidebar tab, quote-shadowing selection pill, and fallback interaction', () => {
-    const slotRegs: Array<{ name: string; key?: string; priority?: number }> = [];
-    const tabRegs: Array<{ id: string; kind: string; priority?: string }> = [];
-    const interactionRegs: Array<{ id: string }> = [];
-    const shortcutRegs: Array<{ id: string }> = [];
-    const openedTabs: string[] = [];
-    const disposers: Array<() => void> = [];
-
-    const ctx = {
-      connection: { rpc: { call: async () => ({ ok: true, value: {} }) } },
-      locale: {
-        register: () => () => undefined,
-        bind: () => (key: string) => key,
-      },
-      sessions: {
-        binding: () => ({ session: { getSnapshot: () => ({ removed: false }) } }),
-      },
-      uiConversation: {
-        interactions: {
-          register: (def: { id: string }) => {
-            interactionRegs.push(def);
-            return () => undefined;
-          },
-        },
-      },
-      sidebarRight: {
-        openTab: (kind: string) => openedTabs.push(kind),
-      },
-      sidebarRightTabs: {
-        register: (def: { id: string; kind: string; priority?: string }) => {
-          tabRegs.push(def);
-          return () => undefined;
-        },
-      },
-      slots: {
-        inject: (_name: string, register: () => () => void) => register(),
-        register: (def: { name: string; key?: string; priority?: number }) => {
-          slotRegs.push(def);
-          return () => undefined;
-        },
-      },
-      shortcuts: {
-        register: (def: { id: string }) => {
-          shortcutRegs.push(def);
-          return () => undefined;
-        },
-      },
-      inject: (_services: readonly string[], cb: (scope: unknown) => void) => cb(ctx),
-      effect: (fn: () => (() => void) | undefined) => {
-        const dispose = fn();
-        if (dispose) disposers.push(dispose);
-      },
-    };
-
-    apply(ctx as never);
-
-    expect(tabRegs).toEqual([
-      expect.objectContaining({ id: PLUGIN_ID, kind: TAB_KIND, priority: 'extension' }),
-    ]);
-    expect(slotRegs).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ name: 'sidebar.right.pane.tab', key: PLUGIN_ID }),
-        expect.objectContaining({ name: 'conversation.chat.text-interaction', key: 'quote', priority: -10 }),
-        expect.objectContaining({ name: 'conversation.chat.text-interaction', key: PLUGIN_ID }),
-      ]),
-    );
-    expect(interactionRegs).toEqual([expect.objectContaining({ id: PLUGIN_ID })]);
-    expect(shortcutRegs).toEqual([expect.objectContaining({ id: 'sideQuestion.open' })]);
-    expect(openedTabs).toEqual([]);
-
-    for (const dispose of disposers) dispose();
+describe('client/ui & native dsh-sidebar-chat integration', () => {
+  it('declares mandatory Cordis injection on dshSidebarChat, sessions, and conversation', () => {
+    expect(inject).toContain('dshSidebarChat');
+    expect(inject).toContain('sessions');
+    expect(inject).toContain('conversation');
   });
 
-  test('SelectionPill renders Quote (Ctrl+L) and Side Question (Ctrl+E)', () => {
+  it('renders the floating Quote | Side Question selection pill with shortcut hints', () => {
     const html = renderToStaticMarkup(
-      React.createElement(SelectionPill, {
-        sessionId: 's1',
-        dismiss: () => undefined,
+      createElement(SelectionPill, {
+        sessionId: 'parent-1',
+        dismiss: () => {},
         readText: () => 'React',
-        clearSelection: () => undefined,
+        clearSelection: () => {},
         inputActions: { insertQuote: () => true },
-        onSideQuestion: () => undefined,
+        onSideQuestion: () => {},
         t: (key) => (key === 'pill.quote' ? 'Quote' : 'Side Question'),
       }),
     );
 
+    expect(html).toContain('data-action="quote"');
+    expect(html).toContain('data-action="side-question"');
     expect(html).toContain('Quote');
-    expect(html).toContain('Ctrl+L');
     expect(html).toContain('Side Question');
+    expect(html).toContain('Ctrl+L');
     expect(html).toContain('Ctrl+E');
   });
 
-  test('SideQuestionPanel renders native QuotePreview in composer and sent turns + MarkdownText reply', () => {
-    const store = new SideQuestionStore();
-    store.beginTurn('s1', {
-      id: 't1',
-      question: 'What is alternate?',
-      quote: 'React alternate fiber',
-      answer: 'It points to the double-buffered workInProgress fiber.',
-      streaming: false,
-    });
-    store.attachQuote('s1', 'commitRoot phase');
+  it('creates a detached blank session, opens it via dsh-sidebar-chat interactive mode, and inserts native quote chip', async () => {
+    let createdCount = 0;
+    const createCalls: unknown[] = [];
+    const sidebarOpens: unknown[] = [];
+    const insertedQuotes: Array<{ scope: unknown; text: string }> = [];
+    const focusCalls: unknown[] = [];
+    const rpcCalls: unknown[] = [];
+    const retainState = new Map<string, { referenceCount: number; retainedBy: Record<string, number> }>();
+    const retainListeners = new Map<string, Set<() => void>>();
+    let pillInject: ((sessionId: string) => { onSideQuestion?: (id: string, q: string, ex?: string) => void }) | undefined;
 
-    const html = renderToStaticMarkup(
-      React.createElement(SideQuestionPanel, {
-        sessionId: 's1',
-        ctx: { connection: { rpc: { call: async () => ({ ok: true, value: {} }) } } },
-        store,
-        t: (key) => key,
-      }),
-    );
+    const notifyRetain = (id: string) => {
+      for (const fn of retainListeners.get(id) ?? []) fn();
+    };
 
-    expect(html).toContain('data-quote-preview=""');
-    expect(html).toContain('React alternate fiber');
-    expect(html).toContain('commitRoot phase');
-    expect(html).toContain('data-removable="true"');
-    expect(html).toContain('data-markdown-text=""');
-    expect(html).toContain('double-buffered workInProgress fiber');
+    const ctx: ClientContext = {
+      locale: {
+        register: () => () => {},
+        bind: () => (key) => (key === 'tab.title' ? 'Side Question' : key),
+      },
+      sessions: {
+        list: {
+          getSnapshot: () => ({
+            byId: {
+              'parent-1': { cwd: 'D:/workspace/demo' },
+              'side-1': { cwd: 'D:/workspace/demo' },
+              'side-2': { cwd: 'D:/workspace/demo' },
+            },
+          }),
+        },
+        async create(opts) {
+          createCalls.push(opts);
+          createdCount += 1;
+          return `side-${createdCount}`;
+        },
+        retain(target, options) {
+          const cur = retainState.get(target) ?? { referenceCount: 0, retainedBy: {} };
+          cur.referenceCount += 1;
+          cur.retainedBy[options.source] = (cur.retainedBy[options.source] ?? 0) + 1;
+          retainState.set(target, cur);
+          notifyRetain(target);
+          return {
+            sessionId: target,
+            binding: { ctx: { scopeSessionId: target } },
+            release() {
+              cur.referenceCount = Math.max(0, cur.referenceCount - 1);
+              cur.retainedBy[options.source] = Math.max(0, (cur.retainedBy[options.source] ?? 1) - 1);
+              notifyRetain(target);
+            },
+          };
+        },
+        retainInfo(id) {
+          return {
+            getSnapshot: () => retainState.get(id) ?? { referenceCount: 0, retainedBy: {} },
+            subscribe(listener) {
+              let set = retainListeners.get(id);
+              if (!set) {
+                set = new Set();
+                retainListeners.set(id, set);
+              }
+              set.add(listener);
+              return () => set!.delete(listener);
+            },
+          };
+        },
+        scope(id) {
+          return { scopeSessionId: id };
+        },
+      },
+      conversation: {
+        input: {
+          for(actx) {
+            return {
+              insertQuote(text) {
+                insertedQuotes.push({ scope: actx, text });
+                return true;
+              },
+              focus() {
+                focusCalls.push(actx);
+              },
+            };
+          },
+        },
+      },
+      dshSidebarChat: {
+        version: '0.1.3',
+        kind: 'dshSidebarChat',
+        protocol: 'sidebarchat',
+        openSession(options) {
+          sidebarOpens.push(options);
+          // Simulate dsh-sidebar-chat resource provider retaining the session in the sidebar
+          const cur = retainState.get(options.sessionId) ?? { referenceCount: 0, retainedBy: {} };
+          if (!cur.retainedBy.sidebarChat) {
+            cur.referenceCount += 1;
+            cur.retainedBy.sidebarChat = 1;
+            retainState.set(options.sessionId, cur);
+            notifyRetain(options.sessionId);
+          }
+          return `dsh-resource://sidebarchat/session/${options.sessionId}?interactive=1`;
+        },
+      },
+      connection: {
+        rpc: {
+          call: vi.fn(async (_path, _method, input) => {
+            rpcCalls.push(input);
+            return { ok: true, value: { attached: true, inheritedModel: false } };
+          }),
+        },
+      },
+      slots: {
+        inject: (_name, register) => register(),
+        register(def) {
+          if (def.name === 'conversation.chat.text-interaction' && def.key === 'quote') {
+            pillInject = def.inject as typeof pillInject;
+          }
+          return () => {};
+        },
+      },
+      effect(fn) {
+        fn();
+      },
+    };
 
-    // Verify per-session isolation
-    expect(store.getSnapshot('s2').turns).toHaveLength(0);
-    expect(store.getSnapshot('s2').pendingQuote).toBeNull();
-    store.dispose();
+    apply(ctx);
+    expect(PLUGIN_ID).toBe('dsh-side-question');
+    expect(pillInject).toBeDefined();
+
+    // 1. First side-question click creates a detached blank session (cwd only, no workspaceId)
+    pillInject!('parent-1').onSideQuestion!('parent-1', 'first quote', 'first excerpt');
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(createCalls).toEqual([{ cwd: 'D:/workspace/demo' }]);
+    expect(sidebarOpens).toEqual([
+      {
+        sessionId: 'side-1',
+        title: 'Side Question',
+        interactive: true,
+        preferNewPane: false,
+      },
+    ]);
+    expect(insertedQuotes).toEqual([{ scope: { scopeSessionId: 'side-1' }, text: 'first quote' }]);
+    expect(focusCalls.length).toBeGreaterThanOrEqual(1);
+    expect(rpcCalls).toHaveLength(1);
+    // Bridge tempRef was released after sidebarChat took over
+    expect(retainState.get('side-1')?.retainedBy.sideQuestion).toBe(0);
+    expect(retainState.get('side-1')?.retainedBy.sidebarChat).toBe(1);
+
+    // 2. Second click while sidebar tab is still open reuses side-1 and appends a second native quote chip
+    pillInject!('parent-1').onSideQuestion!('parent-1', 'second quote', 'second excerpt');
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(createCalls).toHaveLength(1);
+    expect(insertedQuotes).toHaveLength(2);
+    expect(insertedQuotes[1]).toEqual({ scope: { scopeSessionId: 'side-1' }, text: 'second quote' });
+
+    // 3. Closing the sidebar tab drops referenceCount to 0 -> next click creates a fresh side-2 session
+    retainState.set('side-1', { referenceCount: 0, retainedBy: { sidebarChat: 0, sideQuestion: 0 } });
+    pillInject!('parent-1').onSideQuestion!('parent-1', 'fresh quote', 'fresh excerpt');
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(createCalls).toHaveLength(2);
+    expect(sidebarOpens.at(-1)).toMatchObject({ sessionId: 'side-2', interactive: true });
+    expect(insertedQuotes.at(-1)).toEqual({ scope: { scopeSessionId: 'side-2' }, text: 'fresh quote' });
   });
 });

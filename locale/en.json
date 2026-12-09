@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Side Question",
-    "description": "Select any text in a conversation and click Side Question (Ctrl+E) to open a lightweight Q&A tab in the right sidebar with native quote previews and bounded local context instead of stuffing full history",
+    "description": "Requires dsh-sidebar-chat. Select text and click Side Question (Ctrl+E) to open a native right-sidebar conversation with a pre-filled native quote chip and bounded local context — never stuffing full parent history",
     "detail": "docs/DETAIL.md"
   },
   "pill": {
@@ -10,21 +10,6 @@
   },
   "tab": {
     "title": "Side Question"
-  },
-  "panel": {
-    "clear": "Clear",
-    "emptyTitle": "Ask a quick side question",
-    "emptyHint": "Sends only your quote and local excerpt — never the full parent conversation",
-    "placeholder": "Ask about the quoted text…",
-    "placeholderNoQuote": "Ask a side question…",
-    "send": "Send",
-    "stop": "Stop",
-    "removeQuote": "Remove quote",
-    "copy": "Copy",
-    "copied": "Copied",
-    "aborted": "Stopped",
-    "thinking": "Thinking…",
-    "errorFallback": "Request failed, please try again"
   },
   "shortcut": {
     "label": "Open Side Question",

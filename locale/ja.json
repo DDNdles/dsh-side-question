@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "サイド質問",
-    "description": "会話内のテキストを選択してサイド質問（Ctrl+E）をクリックすると、右サイドバーで軽量な質問チャットを開きます。引用カードを表示し、全履歴ではなく局所コンテキストのみを送信します",
+    "description": "dsh-sidebar-chat 必須。テキストを選択して Ctrl+E を押すと、右サイドバーにネイティブ会話を開き引用チップを自動挿入します（親会話全体は送信しません）",
     "detail": "docs/DETAIL.md"
   },
   "pill": {
@@ -10,21 +10,6 @@
   },
   "tab": {
     "title": "サイド質問"
-  },
-  "panel": {
-    "clear": "クリア",
-    "emptyTitle": "引用してサイドで質問",
-    "emptyHint": "選択した引用と周辺の抜粋のみを送信し、会話全体は含めません",
-    "placeholder": "引用について質問…",
-    "placeholderNoQuote": "サイド質問を入力…",
-    "send": "送信",
-    "stop": "停止",
-    "removeQuote": "引用を削除",
-    "copy": "コピー",
-    "copied": "コピー済み",
-    "aborted": "生成を停止しました",
-    "thinking": "考え中…",
-    "errorFallback": "リクエストに失敗しました"
   },
   "shortcut": {
     "label": "サイド質問を開く",

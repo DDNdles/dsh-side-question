@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Seitenfrage",
-    "description": "Text in einer Antwort markieren und per Seitenfrage (Ctrl+E) einen kompakten Frage-Tab in der rechten Seitenleiste öffnen — mit nativer Zitatvorschau und begrenztem lokalem Kontext",
+    "description": "Erfordert dsh-sidebar-chat. Text markieren und Strg+E drücken, um eine native Seitenleisten-Unterhaltung mit Zitat-Chip und begrenztem lokalem Kontext zu öffnen",
     "detail": "docs/DETAIL.md"
   },
   "pill": {
@@ -10,21 +10,6 @@
   },
   "tab": {
     "title": "Seitenfrage"
-  },
-  "panel": {
-    "clear": "Leeren",
-    "emptyTitle": "Kurze Seitenfrage stellen",
-    "emptyHint": "Sendet nur das Zitat und einen lokalen Ausschnitt — nie den gesamten Verlauf",
-    "placeholder": "Frage zum Zitat stellen…",
-    "placeholderNoQuote": "Seitenfrage eingeben…",
-    "send": "Senden",
-    "stop": "Stopp",
-    "removeQuote": "Zitat entfernen",
-    "copy": "Kopieren",
-    "copied": "Kopiert",
-    "aborted": "Gestoppt",
-    "thinking": "Denkt nach…",
-    "errorFallback": "Anfrage fehlgeschlagen"
   },
   "shortcut": {
     "label": "Seitenfrage öffnen",

@@ -73,8 +73,12 @@ if (contextMode) {
   record('profileManifest', manifestPath);
   record('profileDependency', dependencies['dsh-side-question'] ?? null);
   record('profileBundleSelected', bundles.includes('dsh-side-question'));
+  record('sidebarChatDependency', dependencies['dsh-sidebar-chat'] ?? null);
+  record('sidebarChatBundleSelected', bundles.includes('dsh-sidebar-chat'));
   if (!dependencies['dsh-side-question']) fail(`Profile ${profileName} does not depend on dsh-side-question.`);
   if (!bundles.includes('dsh-side-question')) fail(`Profile ${profileName} does not select the dsh-side-question bundle.`);
+  if (!dependencies['dsh-sidebar-chat']) fail(`Profile ${profileName} is missing mandatory dependency dsh-sidebar-chat.`);
+  if (!bundles.includes('dsh-sidebar-chat')) fail(`Profile ${profileName} does not select mandatory bundle dsh-sidebar-chat.`);
   if (!fs.existsSync(installedManifestPath)) fail(`Installed package not found: ${installedManifestPath}`);
   const installed = readJson(installedManifestPath);
   if (installed.name !== 'dsh-side-question') fail(`Installed package is ${installed.name}, expected dsh-side-question.`);

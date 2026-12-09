@@ -1,8 +1,13 @@
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session';
-import { clipText, extractLocalWindow, MAX_EXCERPT_CHARS, MAX_TURN_USER_CHARS } from '../core/prompt.js';
+import {
+  extractLocalWindow,
+  MAX_LOCAL_EXCERPT_CHARS,
+  MAX_USER_PROMPT_CHARS,
+  truncateText,
+} from '../core/prompt.js';
 import type { LocalAnchor } from '../core/types.js';
 
-export type SideQuestionSession = Pick<Session, 'id'> & Partial<Pick<Session, 'requestHeader'>>;
+export type SideQuestionSession = Pick<Session, 'id'>;
 
 export interface RecordedTurn {
   turn: number;
@@ -25,7 +30,7 @@ function visibleText(blocks: readonly { type: string; text?: string }[], limit: 
   let remaining = limit;
   for (const block of blocks) {
     if (block.type !== 'text' || typeof block.text !== 'string' || !block.text.trim()) continue;
-    const part = clipText(block.text, remaining);
+    const part = truncateText(block.text, remaining);
     parts.push(part);
     remaining -= part.length + 1;
     if (remaining < 8) break;
@@ -58,14 +63,14 @@ function containsQuote(haystack: string, quote: string): boolean {
 }
 
 /**
- * Find ONLY the single turn matching `quote` (or the latest turn if no quote),
+ * Find ONLY the single turn matching `quote` (or fall back to the bounded client DOM excerpt),
  * returning a strictly bounded local window — never the full conversation.
  */
 export function selectLocalAnchor(
   turns: readonly RecordedTurn[],
   quote?: string,
   clientExcerpt?: string,
-): LocalAnchor {
+): LocalAnchor | undefined {
   const cleanQuote = quote?.trim() ?? '';
   const cleanClient = clientExcerpt?.trim() ?? '';
 
@@ -73,34 +78,38 @@ export function selectLocalAnchor(
     for (let i = turns.length - 1; i >= 0; i--) {
       const turn = turns[i];
       if (containsQuote(turn.assistantText, cleanQuote)) {
+        const excerpt = extractLocalWindow(cleanClient || turn.assistantText, cleanQuote, MAX_LOCAL_EXCERPT_CHARS);
+        if (!excerpt) return undefined;
         return {
-          excerpt: extractLocalWindow(cleanClient || turn.assistantText, cleanQuote, MAX_EXCERPT_CHARS),
-          turnUserPrompt: clipText(turn.userText, MAX_TURN_USER_CHARS) || undefined,
+          excerpt,
+          userPrompt: truncateText(turn.userText, MAX_USER_PROMPT_CHARS) || undefined,
         };
       }
       if (containsQuote(turn.userText, cleanQuote)) {
-        return {
-          excerpt: extractLocalWindow(cleanClient || turn.userText, cleanQuote, MAX_EXCERPT_CHARS),
-        };
+        const excerpt = extractLocalWindow(cleanClient || turn.userText, cleanQuote, MAX_LOCAL_EXCERPT_CHARS);
+        if (!excerpt) return undefined;
+        return { excerpt };
       }
     }
     if (cleanClient) {
-      return {
-        excerpt: extractLocalWindow(cleanClient, cleanQuote, MAX_EXCERPT_CHARS),
-      };
+      const excerpt = extractLocalWindow(cleanClient, cleanQuote, MAX_LOCAL_EXCERPT_CHARS);
+      return excerpt ? { excerpt } : undefined;
     }
-    return {};
+    return undefined;
   }
 
   if (cleanClient) {
-    return { excerpt: clipText(cleanClient, MAX_EXCERPT_CHARS) };
+    const excerpt = truncateText(cleanClient, MAX_LOCAL_EXCERPT_CHARS);
+    return excerpt ? { excerpt } : undefined;
   }
 
   const latest = turns.at(-1);
-  if (!latest) return {};
+  if (!latest) return undefined;
+  const excerpt = truncateText(latest.assistantText, MAX_LOCAL_EXCERPT_CHARS);
+  if (!excerpt) return undefined;
   return {
-    excerpt: clipText(latest.assistantText, MAX_EXCERPT_CHARS) || undefined,
-    turnUserPrompt: clipText(latest.userText, MAX_TURN_USER_CHARS) || undefined,
+    excerpt,
+    userPrompt: truncateText(latest.userText, MAX_USER_PROMPT_CHARS) || undefined,
   };
 }
 

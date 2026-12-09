@@ -1,161 +1,111 @@
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
+import { describe, expect, it } from 'vitest';
 import { Context } from '@deepseek-ai/cordis';
 import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry';
 import { TypertGatewayService } from '@deepseek-ai/dsh-api-gateway';
-import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm';
+import type { Principal } from '@deepseek-ai/dsh-typert-protocol';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const installRoot = path.join(root, '.tmp-install');
-const extractDir = path.join(installRoot, 'package');
+const ROOT = path.resolve(import.meta.dirname, '..');
 
-let fiber: { dispose?: () => Promise<void> | void } | undefined;
-let ctx: Context;
-let gateway: TypertGatewayService;
-let tarball: string;
-
-beforeAll(async () => {
-  tarball = process.env.DSH_SIDE_QUESTION_TARBALL ?? packTarball();
-  expect(fs.existsSync(tarball), `tarball must exist: ${tarball}`).toBe(true);
-  fs.rmSync(extractDir, { recursive: true, force: true });
-  fs.mkdirSync(extractDir, { recursive: true });
-  extractTarball(tarball);
-
-  const pluginPath = path.join(extractDir, 'package', 'dist', 'host', 'index.js');
-  expect(fs.existsSync(pluginPath), 'packed host entry must exist').toBe(true);
-  const plugin = await import(pathToFileURL(pluginPath).href);
-
-  ctx = new Context();
-  new TypertRegistry(ctx);
-  (ctx as unknown as { provide(name: string, value: unknown): void }).provide('remoteAccess', {
-    decide: () => ({ allowed: true }),
+function runCommand(cmd: string, args: string[], cwd: string): string {
+  return execFileSync(cmd, args, {
+    cwd,
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
-  gateway = new TypertGatewayService(ctx, {
-    websocketHeartbeatIntervalMs: 2000,
-    streamInboxBytes: 262144,
-    websocketCompression: 'deflate',
-  });
-  (ctx as unknown as { provide(name: string, value: unknown): void }).provide('agentDefaultModel', {
-    currentSelection: () => ({ provider: 'deepseek', model: 'deepseek-chat' }),
-  });
-  (ctx as unknown as { provide(name: string, value: unknown): void }).provide('llm', {
-    async *stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
-      yield { type: 'block-start', index: 0, blockType: 'text' };
-      yield { type: 'text-delta', index: 0, text: 'Concise side answer.' };
-      yield { type: 'block-end', index: 0, block: { type: 'text', text: 'Concise side answer.' } };
-      yield { type: 'finish', reason: { kind: 'stop' } };
-    },
-  });
+}
 
-  fiber = ctx.plugin(plugin);
-  await fiber;
-}, 120000);
+describe('tarball install & mandatory dsh-sidebar-chat activation', () => {
+  it('refuses activation when dshSidebarChatHost is absent and activates cleanly when provided', async () => {
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-side-question-pack-'));
+    try {
+      const packOutput = runCommand('npm', ['pack', '--pack-destination', tempDir], ROOT).trim();
+      const tarballName = packOutput.split(/\r?\n/).at(-1)!.trim();
+      const tarballPath = path.join(tempDir, tarballName);
+      const extractDir = path.join(tempDir, 'unpacked');
+      await fs.mkdir(extractDir, { recursive: true });
+      runCommand('tar', ['-xzf', tarballPath, '-C', extractDir], ROOT);
 
-afterAll(async () => {
-  try {
-    await fiber?.dispose?.();
-  } catch {
-    // Already disposed.
-  }
-  fs.rmSync(installRoot, { recursive: true, force: true });
-});
+      const pkgDir = path.join(extractDir, 'package');
+      const manifest = JSON.parse(await fs.readFile(path.join(pkgDir, 'package.json'), 'utf8'));
+      expect(manifest.peerDependencies['dsh-sidebar-chat']).toBeDefined();
+      expect(manifest.dsh.client.inject).toContain('dsh-sidebar-chat');
 
-describe('packed dsh-side-question in a minimal dsh context', () => {
-  test('the tarball carries every runtime, locale, and plugin-detail file', () => {
-    for (const relative of [
-      'dist/host/index.js',
-      'dist/client.js',
-      'cordis.patch.yml',
-      'icon.svg',
-      'locale/zh.json',
-      'locale/en.json',
-      'docs/DETAIL.zh.md',
-      'docs/DETAIL.md',
-      'docs/preview.zh.svg',
-      'docs/preview.svg',
-    ]) {
-      expect(
-        fs.existsSync(path.join(extractDir, 'package', relative)),
-        `packed tarball missing ${relative}`,
-      ).toBe(true);
-    }
-  });
+      const hostMod = await import(pathToFileURL(path.join(pkgDir, 'dist/host/index.js')).href);
+      expect(hostMod.inject).toContain('dshSidebarChatHost');
 
-  test('activates dshSideQuestion RPC endpoints and streams through TypertGatewayService', async () => {
-    expect((fiber as { state?: number } | undefined)?.state).toBe(2);
-    expect((ctx as unknown as { get(name: string): unknown }).get('dshSideQuestion')).toBeTruthy();
-    const claims = (endpoint: string) =>
-      (gateway as unknown as { claimsEndpoint(endpoint: string): boolean }).claimsEndpoint(endpoint);
-    for (const endpoint of ['call', 'start', 'poll', 'cancel']) {
-      expect(claims(`dshSideQuestion/${endpoint}`), `dshSideQuestion/${endpoint} must be claimed`).toBe(true);
-    }
+      // 1. Without dshSidebarChatHost, plugin does NOT activate
+      const ctxMissing = new Context();
+      const registeredSections: Array<{ name: string; text: (c: { agent?: { session?: { id?: string } } }) => string }> = [];
+      ctxMissing.reflect.provide('remoteAccess' as never, { decide: () => ({ kind: 'allow' }) } as never);
+      ctxMissing.reflect.provide('systemPrompt' as never, {
+        section(sec: { name: string; text: (c: { agent?: { session?: { id?: string } } }) => string }) {
+          registeredSections.push(sec);
+          return () => {};
+        },
+      } as never);
+      ctxMissing.plugin(TypertRegistry);
+      ctxMissing.plugin(TypertGatewayService);
+      ctxMissing.plugin(hostMod);
+      await new Promise((r) => setTimeout(r, 40));
+      expect(registeredSections).toHaveLength(0);
+      await ctxMissing.fiber.dispose();
 
-    const abort = new AbortController();
-    const ownerPeer = {
-      id: 'peer-owner',
-      principal: { kind: 'owner' },
-      interactions: 'answer',
-      signal: abort.signal,
-    };
-    const startRes = await (gateway as unknown as {
-      invoke(request: { namespace: string; method: string; args: unknown; peer: unknown }): Promise<{ requestId: string; model: string }>;
-    }).invoke({
-      namespace: 'dshSideQuestion',
-      method: 'call',
-      args: { endpoint: 'start', payload: { sessionId: 's-ctx', question: 'What is this?', quote: 'React' } },
-      peer: ownerPeer,
-    });
+      // 2. With real dsh-sidebar-chat host plugin active, dsh-side-question activates and handles attachContext RPC
+      const sidebarChatHostPath = path.resolve(ROOT, '..', 'dsh-sidebar-chat', 'index.js');
+      const sidebarChatHost = await import(pathToFileURL(sidebarChatHostPath).href);
+      const ctx = new Context();
+      const sections: Array<{ name: string; text: (c: { agent?: { session?: { id?: string } } }) => string }> = [];
+      ctx.reflect.provide('remoteAccess' as never, { decide: () => ({ kind: 'allow' }) } as never);
+      ctx.reflect.provide('systemPrompt' as never, {
+        section(sec: { name: string; text: (c: { agent?: { session?: { id?: string } } }) => string }) {
+          sections.push(sec);
+          return () => {};
+        },
+      } as never);
+      ctx.plugin(TypertRegistry);
+      ctx.plugin(TypertGatewayService);
+      ctx.plugin(sidebarChatHost);
+      ctx.plugin(hostMod);
+      await new Promise((r) => setTimeout(r, 40));
 
-    const requestId = startRes?.requestId ?? '';
-    expect(requestId).toBeTruthy();
+      expect(sections).toHaveLength(1);
+      expect(sections[0].name).toBe('dsh-side-question:context');
 
-    let answer = '';
-    let offset = 0;
-    let done = false;
-    for (let i = 0; i < 10 && !done; i++) {
-      const pollRes = await (gateway as unknown as {
-        invoke(request: { namespace: string; method: string; args: unknown; peer: unknown }): Promise<{ delta: string; offset: number; done: boolean }>;
-      }).invoke({
+      const gateway = ctx.get('typertGateway') as TypertGatewayService;
+      const peer = {
+        id: 'test-peer',
+        principal: { kind: 'owner' } as Principal,
+        interactions: 'full' as const,
+        signal: new AbortController().signal,
+      };
+      const result = await gateway.invoke({
         namespace: 'dshSideQuestion',
         method: 'call',
-        args: { endpoint: 'poll', payload: { requestId, offset } },
-        peer: ownerPeer,
+        args: {
+          endpoint: 'attachContext',
+          payload: {
+            sideSessionId: 'side-live-1',
+            parentSessionId: 'parent-live-1',
+            quote: 'native sidebar',
+            sourceExcerpt: 'Opening a native sidebar session with bounded context.',
+          },
+        },
+        peer: peer as never,
       });
-      answer += pollRes?.delta ?? '';
-      offset = pollRes?.offset ?? offset;
-      done = Boolean(pollRes?.done);
-    }
 
-    expect(done).toBe(true);
-    expect(answer).toBe('Concise side answer.');
+      expect(result).toEqual({ attached: true, inheritedModel: false });
+      expect(sections[0].text({ agent: { session: { id: 'side-live-1' } } })).toContain('native sidebar');
+      expect(sections[0].text({ agent: { session: { id: 'parent-live-1' } } })).toBe('');
+
+      await ctx.fiber.dispose();
+    } finally {
+      await fs.rm(tempDir, { recursive: true, force: true });
+    }
   });
 });
-
-function packTarball(): string {
-  const destination = path.join(installRoot, 'pack');
-  fs.rmSync(destination, { recursive: true, force: true });
-  fs.mkdirSync(destination, { recursive: true });
-  const result = spawnSync(`npm pack --json --pack-destination "${destination.replaceAll('\\', '/')}"`, {
-    cwd: root,
-    shell: true,
-    encoding: 'utf8',
-  });
-  if (result.status !== 0) throw new Error(`npm pack failed:\n${result.stderr || result.stdout || ''}`);
-  const start = result.stdout.indexOf('[');
-  const end = result.stdout.lastIndexOf(']');
-  const parsed = JSON.parse(result.stdout.slice(start, end + 1)) as Array<{ filename: string }>;
-  const filename = parsed[0]?.filename;
-  if (!filename) throw new Error(`npm pack returned no filename:\n${result.stdout}`);
-  return path.isAbsolute(filename) ? filename : path.join(destination, filename);
-}
-
-function extractTarball(archive: string): void {
-  const result = spawnSync('tar', ['-xzf', archive, '-C', extractDir], {
-    cwd: root,
-    encoding: 'utf8',
-  });
-  if (result.status !== 0) throw new Error(`tar extract failed:\n${result.stderr || result.stdout || ''}`);
-}

@@ -1,16 +1,7 @@
-import type {
-  CancelSideQuestionInput,
-  CancelSideQuestionResult,
-  PollSideQuestionInput,
-  PollSideQuestionResult,
-  StartSideQuestionInput,
-  StartSideQuestionResult,
-} from '../core/types.js';
+import type { AttachSideContextInput, AttachSideContextResult } from '../core/types.js';
 
 interface Endpoints {
-  start: [StartSideQuestionInput, StartSideQuestionResult];
-  poll: [PollSideQuestionInput, PollSideQuestionResult];
-  cancel: [CancelSideQuestionInput, CancelSideQuestionResult];
+  attachContext: [AttachSideContextInput, AttachSideContextResult];
 }
 
 type Endpoint = keyof Endpoints;
@@ -20,7 +11,7 @@ type Remote = { dshSideQuestion?: RemoteNamespace };
 export interface RpcContext {
   get?(name: 'remote'): Remote | undefined;
   remote?: Remote;
-  connection: {
+  connection?: {
     rpc: {
       call(
         path: string,
@@ -57,16 +48,24 @@ export function unwrapRemote<T>(result: unknown): T {
   return result as T;
 }
 
-export async function rpc<K extends Endpoint>(
+export async function attachSideContext(
   ctx: RpcContext,
-  endpoint: K,
-  payload: Endpoints[K][0],
+  payload: AttachSideContextInput,
   signal?: AbortSignal,
-): Promise<Endpoints[K][1]> {
+): Promise<AttachSideContextResult> {
   const namespace = (ctx.get?.('remote') ?? ctx.remote)?.dshSideQuestion;
-  const method = namespace?.[endpoint];
-  const response = typeof method === 'function'
-    ? await method.call(namespace, payload, signal)
-    : await ctx.connection.rpc.call('/api', 'dshSideQuestion/call', { args: { endpoint, payload } }, signal);
-  return unwrapRemote<Endpoints[K][1]>(response);
+  const method = namespace?.attachContext;
+  if (typeof method === 'function') {
+    return unwrapRemote<AttachSideContextResult>(await method.call(namespace, payload, signal));
+  }
+  if (!ctx.connection?.rpc?.call) {
+    return { attached: false, inheritedModel: false };
+  }
+  const response = await ctx.connection.rpc.call(
+    '/api',
+    'dshSideQuestion/call',
+    { args: { endpoint: 'attachContext', payload } },
+    signal,
+  );
+  return unwrapRemote<AttachSideContextResult>(response);
 }

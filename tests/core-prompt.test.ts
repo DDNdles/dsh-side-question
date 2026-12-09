@@ -1,76 +1,42 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  buildSideQuestionPrompt,
+  buildSideQuestionSystemSection,
   extractLocalWindow,
-  formatUserTurn,
-  MAX_EXCERPT_CHARS,
-  MAX_HISTORY_MESSAGES,
-  MAX_QUOTE_CHARS,
+  MAX_ANCHORS_PER_SESSION,
+  MAX_LOCAL_EXCERPT_CHARS,
 } from '../src/core/prompt.js';
-import { selectLocalAnchor, type RecordedTurn } from '../src/host/session.js';
 
-describe('core bounded-context prompt', () => {
-  test('extractLocalWindow centers around quote and caps long text without stuffing full content', () => {
-    const prefix = 'A'.repeat(2500);
-    const quote = 'React double-buffer alternate fiber';
-    const suffix = 'Z'.repeat(2500);
-    const huge = `${prefix} ${quote} ${suffix}`;
+describe('core/prompt', () => {
+  it('centers extractLocalWindow around the quoted phrase within maxChars', () => {
+    const before = 'A'.repeat(1800);
+    const needle = 'React double-buffering alternate fiber pointer';
+    const after = 'Z'.repeat(1800);
+    const windowText = extractLocalWindow(`${before} ${needle} ${after}`, needle, 400);
 
-    const windowText = extractLocalWindow(huge, quote, MAX_EXCERPT_CHARS);
-    expect(windowText).toContain(quote);
-    expect(windowText.length).toBeLessThanOrEqual(MAX_EXCERPT_CHARS + 2);
+    expect(windowText).toContain(needle);
+    expect(windowText.length).toBeLessThanOrEqual(402);
     expect(windowText.startsWith('…')).toBe(true);
     expect(windowText.endsWith('…')).toBe(true);
   });
 
-  test('buildSideQuestionPrompt sets isolated boundary and omits redundant excerpt equal to quote', () => {
-    const prompt = buildSideQuestionPrompt({
-      question: 'Why does alternate exist?',
-      quote: 'React alternate fiber',
-      anchor: {
-        excerpt: 'React alternate fiber',
-      },
-    });
-
-    expect(prompt.system).toContain('Do not continue the parent task');
-    expect(prompt.system).not.toContain('Surrounding message excerpt:');
-    expect(prompt.messages).toHaveLength(1);
-    expect(prompt.messages[0]?.role).toBe('user');
-    expect(prompt.messages[0]?.content[0]?.text).toBe(
-      formatUserTurn('Why does alternate exist?', 'React alternate fiber'),
-    );
+  it('returns empty string when no anchors exist so normal sessions pay zero tokens', () => {
+    expect(buildSideQuestionSystemSection([])).toBe('');
+    expect(buildSideQuestionSystemSection([{ excerpt: '   ' }])).toBe('');
   });
 
-  test('buildSideQuestionPrompt caps side-thread history and keeps quote length bounded', () => {
-    const longQuote = 'q'.repeat(MAX_QUOTE_CHARS + 500);
-    const history = Array.from({ length: 14 }, (_, i) => ({
-      role: (i % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
-      text: `turn-${i}`,
+  it('caps local excerpt length and number of anchors per side-question session', () => {
+    const anchors = Array.from({ length: 8 }, (_, index) => ({
+      excerpt: `turn-${index}: ${'x'.repeat(MAX_LOCAL_EXCERPT_CHARS + 500)}`,
+      userPrompt: `prompt-${index}: ${'y'.repeat(600)}`,
     }));
 
-    const prompt = buildSideQuestionPrompt({
-      question: 'Explain briefly',
-      quote: longQuote,
-      history,
-    });
-
-    expect(prompt.messages).toHaveLength(MAX_HISTORY_MESSAGES + 1);
-    expect(prompt.messages[0]?.content[0]?.text).toBe('turn-6');
-    const latest = prompt.messages.at(-1)?.content[0]?.text ?? '';
-    expect(latest.length).toBeLessThan(MAX_QUOTE_CHARS + 80);
-  });
-
-  test('selectLocalAnchor picks ONLY the single matching turn and ignores unrelated parent turns', () => {
-    const turns: RecordedTurn[] = [
-      { turn: 1, userText: 'Unrelated turn 1', assistantText: 'Secret old history 1' },
-      { turn: 2, userText: 'How does React fiber work?', assistantText: 'React uses an alternate fiber pointer for double buffering.' },
-      { turn: 3, userText: 'Now fix CSS bug', assistantText: 'Updated padding in styles.ts' },
-    ];
-
-    const anchor = selectLocalAnchor(turns, 'alternate fiber pointer');
-    expect(anchor.excerpt).toContain('alternate fiber pointer');
-    expect(anchor.turnUserPrompt).toBe('How does React fiber work?');
-    expect(anchor.excerpt).not.toContain('Secret old history 1');
-    expect(anchor.excerpt).not.toContain('Updated padding');
+    const section = buildSideQuestionSystemSection(anchors);
+    expect(section).toContain('<side-question-context>');
+    expect(section).toContain('</side-question-context>');
+    expect(section).not.toContain('turn-0:');
+    expect(section).not.toContain('turn-3:');
+    expect(section).toContain(`turn-${8 - MAX_ANCHORS_PER_SESSION}:`);
+    expect(section).toContain('turn-7:');
+    expect(section).toContain('Do not modify files');
   });
 });

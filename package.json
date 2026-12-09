@@ -1,8 +1,8 @@
 {
   "name": "dsh-side-question",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
-  "description": "Lightweight selection-driven side-question chat in the right sidebar with bounded local context for DeepSeek Harness",
+  "description": "Selection-driven native right-sidebar side-question plugin powered by dsh-sidebar-chat with bounded local context for DeepSeek Harness",
   "icon": "./icon.svg",
   "type": "module",
   "main": "./dist/host/index.js",
@@ -37,8 +37,9 @@
     "verify:context": "node scripts/verify-profile.mjs --context"
   },
   "peerDependencies": {
+    "dsh-sidebar-chat": ">=0.1.3 <1.0.0",
     "@deepseek-ai/cordis": ">=4.1.0 <5.0.0",
-    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.1 <0.3.0",
+    "@deepseek-ai/dsh-system-prompt": ">=0.2.2-rc.1 <0.3.0",
     "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.1 <0.3.0",
     "@deepseek-ai/schemastery": ">=3.19.0 <4.0.0"
   },
@@ -67,6 +68,7 @@
     "client": {
       "platform": "web",
       "inject": [
+        "dsh-sidebar-chat",
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-connection",
         "@deepseek-ai/dsh-client-locale",

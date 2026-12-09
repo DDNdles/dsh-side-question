@@ -5,11 +5,10 @@
   <img alt="dsh-side-question" src=".github/assets/hero.svg" width="100%" />
 </picture>
 <p>
-  <a href="LICENSE"><img alt="License Apache-2.0" src="https://img.shields.io/badge/license-Apache_2.0-3A7BE0?style=flat-square&labelColor=24292F" /></a>
-  <a href="package.json"><img alt="Node >=24" src="https://img.shields.io/badge/node-%E2%89%A524-3A7BE0?style=flat-square&labelColor=24292F&logo=node.js&logoColor=white" /></a>
+  <a href="LICENSE"><img alt="License Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3A7BE0?style=flat-square&labelColor=24292F" /></a>
   <a href="package.json"><img alt="DSH 0.2.x" src="https://img.shields.io/badge/dsh-0.2.x-3A7BE0?style=flat-square&labelColor=24292F" /></a>
-  <a href="src/host/service.ts"><img alt="TypeScript 5.9" src="https://img.shields.io/badge/typescript-5.9-3A7BE0?style=flat-square&labelColor=24292F&logo=typescript&logoColor=white" /></a>
-  <a href="src/core/prompt.ts"><img alt="Bounded Context" src="https://img.shields.io/badge/context-local_window-3A7BE0?style=flat-square&labelColor=24292F" /></a>
+  <a href="https://github.com/DDNdles/dsh-sidebar-chat"><img alt="Requires dsh-sidebar-chat" src="https://img.shields.io/badge/requires-dsh--sidebar--chat%20%3E%3D0.1.3-3A7BE0?style=flat-square&labelColor=24292F" /></a>
+  <a href="src/core/prompt.ts"><img alt="Local Window <= 1.6K" src="https://img.shields.io/badge/context-local%20window%20%E2%89%A41.6K-3A7BE0?style=flat-square&labelColor=24292F" /></a>
 </p>
 <p>
   <img alt="DeepSeek Harness" src=".github/assets/logo-dsh.png" width="22" height="22" align="absmiddle" />
@@ -26,34 +25,46 @@
   <a href=".github/i18n/README.ru.md">Русский</a>
 </p>
 <p>
-  <a href="#核心架构">01 核心架构</a> &nbsp;&nbsp;
-  <a href="#安装与使用">02 安装与使用</a> &nbsp;&nbsp;
-  <a href="#能力与界面">03 能力与界面</a> &nbsp;&nbsp;
-  <a href="#生态联动">04 生态联动</a> &nbsp;&nbsp;
+  <a href="#设计概览">01 设计概览</a> &nbsp;&nbsp;
+  <a href="#为什么不塞整段上下文">02 上下文边界</a> &nbsp;&nbsp;
+  <a href="#安装与使用">03 安装与使用</a> &nbsp;&nbsp;
+  <a href="#快捷键与交互">04 快捷键与交互</a> &nbsp;&nbsp;
   <a href="#仓库结构">05 仓库结构</a>
 </p>
 </div>
 
-面向 **DeepSeek Harness (DSH)** 的**极简划词侧边提问插件**。在任意对话中选中一段文本时，悬浮胶囊并排提供 **引用 (`Ctrl+L`)** 与 **侧边提问 (`Ctrl+E`)**；点击即可在右侧边栏打开轻量追问面板，使用 DSH 原生 `QuotePreview` 渲染引用卡片，并且**绝不把整段主对话历史塞进侧边提问**——仅提取当前引用及其有界局部窗口（≤ 1600 字符），不污染左侧会话列表，不打断主线任务。
+面向 **DeepSeek Harness (DSH)** 的**原生侧边栏划词追问插件**，**强制依赖 [`dsh-sidebar-chat`](https://github.com/DDNdles/dsh-sidebar-chat) (`>= 0.1.3`)**。在任意对话中选中一段文本，点击悬浮胶囊里的 **侧边提问**（或按 `Ctrl+E` / `⌘E`），即可通过 `dsh-sidebar-chat` 在右侧**原生侧边栏**中开启独立轻量会话并自动插入 DSH 原生引用芯片——**不自建山寨聊天框、不塞入整段主对话上下文、不污染左侧工作区会话列表**。
 
 <p align="center">
   <img alt="侧边提问界面预览" src="docs/preview.zh.svg" width="100%" />
 </p>
 
-> **设计边界与致谢**：插件坚持极简、零冗余设置与零自定义会话事件原则——不新建持久化子会话、不向模型灌入整段历史与工具输出，卸载即自动恢复 DSH 原生引用按钮。侧边只读边界与划词胶囊交互参照 ZCode `selection_side_chat` 思路适配，完整归属见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [LICENSE](LICENSE)。
+> **强依赖说明**：本插件在宿主与客户端两端均通过 Cordis `inject`（`dshSidebarChatHost` / `dshSidebarChat`）与 `peerDependencies` 强制声明依赖 [`dsh-sidebar-chat >= 0.1.3`](https://github.com/DDNdles/dsh-sidebar-chat)。请先安装并启用 `dsh-sidebar-chat`，再安装 `dsh-side-question`。
 
 <img alt="01" src=".github/assets/route-01.svg" width="100%" />
 
-## 核心架构
+## 设计概览
 
-| 层级 | 核心组件 | 职责说明 |
-| --- | --- | --- |
-| **有界局部上下文** | `src/core/prompt.ts` + `src/host/session.ts` | 仅围绕被引用片段提取单条消息的居中局部窗口（≤ 1600 字符）与可选同轮短提示（≤ 400 字符），彻底排除历史轮次、工具输出与推理轨迹，杜绝全量上下文塞入 |
-| **轻量流式主机服务** | `src/host/service.ts` + `rpc.ts` | 直接复用当前会话的活动模型路由调用 `ctx.llm.stream()`（只读、无工具、可随时中止），通过标准 Typert RPC (`start` / `poll` / `cancel`) 实时流式推送至侧边面板 |
-| **划词悬浮胶囊** | `src/client/SelectionPill.tsx` | 以 `priority: -10` 无侵入覆写原生 `conversation.chat.text-interaction` (`key: 'quote'`) 槽位，并排呈现 **引用 (`Ctrl+L`)** 与 **侧边提问 (`Ctrl+E`)**，卸载即无损还原 |
-| **右侧边栏与原生引用** | `src/client/SideQuestionPanel.tsx` + `store.ts` | 注册为右侧边栏页面标签（单页复用），直接调用 `@deepseek-ai/dsh-client-ui-primitives` 的 `QuotePreview` 与 `MarkdownText` 展示可移除引用芯片、已发送引用气泡与流式答复 |
+| 对比维度 | 主对话直接追问 | Fork 整段历史 | `dsh-side-question` + `dsh-sidebar-chat` |
+| --- | --- | --- | --- |
+| **侧边栏形态** | 打断主对话 | 切换主视图 | **1:1 复用 `dsh-sidebar-chat` 原生交互侧边栏** |
+| **前端引用渲染** | 仅主对话输入框 | 需手动复制 | **原生 `insertQuote` 芯片 + `dsh-message-quotes` 气泡卡片** |
+| **发送的上下文** | 整段对话 + 全部工具输出 | 克隆整段父对话历史 | **独立空白会话 + 仅注入局部窗口（≤ 1,600 字符）** |
+| **左侧工作区列表** | 留在主会话 | 新增分支会话 | **脱离工作区挂载，不污染左侧列表** |
+| **功能体量** | — | 重 | **极简无设置页、无自绘聊天框，卸载即恢复原生引用** |
 
 <img alt="02" src=".github/assets/route-02.svg" width="100%" />
+
+## 为什么不塞整段上下文
+
+参考 ZCode `selection_side_chat` 的边界约束思路，但做了彻底精简——**绝不克隆整段父对话历史**：
+
+1. **独立空白原生会话**：首次点击「侧边提问」时通过 `ctx.sessions.create({ cwd })` 创建一个全新空白会话（仅继承目录、不传 `workspaceId`，因此不污染左侧工作区列表），并通过 `dsh-sidebar-chat` 的交互模式（`interactive: true`）直接在右侧原生侧边栏打开。
+2. **前端原生引用芯片**：自动调用 `ctx.conversation.input.for(scope).insertQuote(quote)` 将选中文本插入原生输入框，发送后由 DSH 原生 `dsh-message-quotes` 渲染为标准 `QuotePreview` 卡片。
+3. **宿主侧按会话条件注入局部窗口**：仅当会话属于侧边提问时，宿主侧 `ctx.systemPrompt.section` 才会注入一段紧凑的只读边界与局部上下文窗口（≤ 1,600 字符，最多保留 4 条局部锚点，并同步父会话当前模型）；所有普通会话返回空字符串，**零额外 Token 开销**。
+4. **自然生命周期**：侧边标签打开期间多次划词「侧边提问」会复用到同一原生侧边会话并追加引用芯片；关闭右侧标签后，下次点击自动新开一段干净会话。
+
+<img alt="03" src=".github/assets/route-03.svg" width="100%" />
 
 ## 安装与使用
 
@@ -62,59 +73,47 @@
 | 依赖 | 要求 | 说明 |
 | --- | --- | --- |
 | <img alt="DSH" src=".github/assets/logo-dsh.png" width="16" height="16" align="absmiddle" /> DeepSeek Harness | `>= 0.2.2-rc.1 < 0.3.0` | 同时兼容 Web 与 Desktop 客户端 |
-| Node.js | `>= 24.0.0` | 原生 ESM 运行时与打包构建 |
+| **`dsh-sidebar-chat`（必填）** | **`>= 0.1.3 < 1.0.0`** | **强依赖：提供原生交互式右侧栏宿主与服务** |
+| Node.js | `>= 24.0.0` | 仅从源码构建/运行测试时需要 |
 
-### 安装插件
+### 安装插件（先装依赖 `dsh-sidebar-chat`）
 
-可直接从 [Releases](https://github.com/DDNdles/dsh-side-question/releases) 下载最新 `dsh-side-question-0.1.0.tgz`，或从源码自行构建打包：
+从 Releases 分别下载 [`dsh-sidebar-chat-0.1.3.tgz`](https://github.com/DDNdles/dsh-sidebar-chat/releases) 与 [`dsh-side-question-0.1.1.tgz`](https://github.com/DDNdles/dsh-side-question/releases)，或从源码打包：
 
 ```bash
 git clone https://github.com/DDNdles/dsh-side-question.git
 cd dsh-side-question
 npm install
-node scripts/verify.mjs
+npm run verify
 npm pack --pack-destination ~/.dsh/plugin-cache
 ```
 
 **方式一：CLI / Web profile 安装**
 
 ```bash
-dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-side-question-0.1.0.tgz
-node scripts/verify-profile.mjs --profile web
+dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-sidebar-chat-0.1.3.tgz
+dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-side-question-0.1.1.tgz
 ```
 
 **方式二：Desktop 客户端安装**
 
-在客户端 **设置 → 插件 → 从文件安装** 中选择 `.tgz` 包，或在客户端退出后使用内置 CLI 安装并重启：
+在客户端 **设置 → 插件 → 从文件安装** 中依次安装 `dsh-sidebar-chat-0.1.3.tgz` 与 `dsh-side-question-0.1.1.tgz`，或在客户端退出后通过内置 CLI 安装并重启：
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-side-question-0.1.0.tgz"
-node scripts/verify-profile.mjs --profile desktop
+$dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
+& $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-sidebar-chat-0.1.3.tgz"
+& $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-side-question-0.1.1.tgz"
 ```
-
-安装重启后即刻自动生效：
-1. 在任意对话消息中**划选文本**，悬浮胶囊会显示 **引用 (`Ctrl+L`)** 与 **侧边提问 (`Ctrl+E`)**（macOS 为 `⌘L` / `⌘E`）。
-2. 点击 **侧边提问**（或按 `Ctrl+E`），右侧边栏自动打开并挂载引用卡片，输入问题按 `Enter` 即可流式追问。
-
-<img alt="03" src=".github/assets/route-03.svg" width="100%" />
-
-## 能力与界面
-
-| 界面 / 能力 | 位置 | 特性说明 |
-| --- | --- | --- |
-| **划词悬浮胶囊** | 主对话选区上方 | 保留原生「引用」并新增「侧边提问」与快捷键提示，无需离开当前阅读位置 |
-| **前端引用卡片** | 侧边输入框 & 用户气泡 | 复用官方 `QuotePreview`，输入框支持一键移除引用，已发送气泡保留简洁引用预览与悬停全文 |
-| **局部窗口上下文** | Host 提示词构建器 | 仅提取引用所在的单条消息局部窗口（≤ 1600 字符），拒绝整段历史与工具输出注入 |
-| **多轮隔离追问** | 右侧边栏页面标签 | 每个主会话独立维护内存侧边线程，支持连续追问、停止生成、复制答复与一键清空 |
 
 <img alt="04" src=".github/assets/route-04.svg" width="100%" />
 
-## 生态联动
+## 快捷键与交互
 
-`dsh-side-question` 严格遵循 DSH 原生槽位与组件体系，可与 [`dsh-toolsearch`](https://github.com/DDNdles/dsh-toolsearch)、[`dsh-followups`](https://github.com/DDNdles/dsh-followups)、[`dsh-turn-rail`](https://github.com/DDNdles/dsh-turn-rail)、[`dsh-sidebar-chat`](https://github.com/DDNdles/dsh-sidebar-chat) 等插件无缝共存：
-
-- **与原生 `dsh-message-quotes` 协同**：通过 Slot 优先级 (`-10`) 平滑增强选区胶囊，原生引用行为 100% 保留；即使在只读子智能体页面中也依然可以触发侧边提问。
-- **零主会话侵入**：侧边提问直接走轻量只读 `llm.stream()`，不会触发主会话工具调用、审批弹窗或压缩计数，也不会在左侧边栏新增临时会话记录。
+| 操作 | Windows / Linux | macOS | 效果 |
+| --- | --- | --- | --- |
+| 划词后点击 **引用** | `Ctrl+L` | `⌘L` | 保留 DSH 原生行为，将选段插入当前对话输入框 |
+| 划词后点击 **侧边提问** | `Ctrl+E` | `⌘E` | 通过 `dsh-sidebar-chat` 打开原生右侧栏对话并插入引用芯片 |
+| 未划词直接触发 | `Ctrl+E` | `⌘E` | 直接打开 / 聚焦当前对话对应的原生右侧栏提问标签 |
 
 <img alt="05" src=".github/assets/route-05.svg" width="100%" />
 
@@ -123,11 +122,29 @@ node scripts/verify-profile.mjs --profile desktop
 ```text
 dsh-side-question/
 ├── src/
-│   ├── core/                     # 纯领域逻辑：有界局部窗口提取、隔离边界系统提示与请求类型
-│   ├── host/                     # Cordis 宿主入口、单轮文本环缓冲、流式 LLM 服务与 Typert RPC
-│   └── client/                   # 划词悬浮胶囊、右侧边栏追问面板、按会话隔离状态与原生组件绑定
-├── locale/                       # 8 门 DSH 界面语言包（zh / en / ja / de / es / fr / pt / ru）
-├── docs/                         # DSH 插件详情页文档与矢量预览图（DETAIL.zh.md / DETAIL.md / preview*.svg）
-├── scripts/                      # build / verify / verify-profile
-└── tests/                        # 4 个测试套件（有界上下文、流式宿主与 RPC、前端组件、打包激活校验）
+│   ├── core/
+│   │   ├── types.ts          # 宿主上下文注入 RPC 类型定义
+│   │   └── prompt.ts         # 局部窗口截断与侧边提问 systemPrompt 片段构造
+│   ├── host/
+│   │   ├── index.ts          # Cordis 宿主插件（强依赖 dshSidebarChatHost + systemPrompt）
+│   │   ├── session.ts        # 单会话文本轮次环形缓冲与单轮锚点匹配
+│   │   ├── service.ts        # 侧边上下文按会话存储、父模型同步与 TTL 清理
+│   │   └── rpc.ts            # dshSideQuestion.attachContext 权限门控 RPC
+│   └── client/
+│       ├── index.tsx         # 客户端插件（强依赖 dshSidebarChat，调用原生侧边栏与 insertQuote）
+│       ├── SelectionPill.tsx # 划词悬浮胶囊（Quote Ctrl+L | Side Question Ctrl+E）
+│       ├── rpc.ts            # 客户端 RPC 调用封装
+│       ├── locale.ts         # 8 语种字典展平工具
+│       └── styles.ts         # 悬浮胶囊样式
+├── locale/                   # 8 门 DSH 界面语言包
+├── docs/                     # 插件详情文档与预览 SVG
+├── tests/                    # Core / Host / Client / 真实 Tarball 强依赖激活测试
+└── scripts/                  # esbuild 无 SourceMap 构建、类型检查与 Profile 校验脚本
+```
+
+运行完整本地验证：
+
+```bash
+npm run verify
+npm run verify:context
 ```
