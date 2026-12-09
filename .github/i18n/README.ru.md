@@ -67,11 +67,11 @@
 
 ## Installation
 
-Install [`dsh-sidebar-chat-0.1.3.tgz`](https://github.com/DDNdles/dsh-sidebar-chat/releases) first, then [`dsh-side-question-0.1.2.tgz`](https://github.com/DDNdles/dsh-side-question/releases):
+Install [`dsh-sidebar-chat-0.1.3.tgz`](https://github.com/DDNdles/dsh-sidebar-chat/releases) first, then [`dsh-side-question-0.1.3.tgz`](https://github.com/DDNdles/dsh-side-question/releases):
 
 ```bash
 dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-sidebar-chat-0.1.3.tgz
-dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-side-question-0.1.2.tgz
+dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-side-question-0.1.3.tgz
 ```
 
 Desktop CLI:
@@ -79,7 +79,7 @@ Desktop CLI:
 ```powershell
 $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
 & $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-sidebar-chat-0.1.3.tgz"
-& $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-side-question-0.1.2.tgz"
+& $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-side-question-0.1.3.tgz"
 ```
 
 <img alt="04" src="../assets/route-04.svg" width="100%" />

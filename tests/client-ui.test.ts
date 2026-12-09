@@ -88,7 +88,8 @@ describe('client/ui & native dsh-sidebar-chat integration', () => {
       for (const fn of workspaceListeners) fn();
     };
 
-    const ctx: ClientContext = {
+    const ctx: ClientContext & { workspaces: WorkspacesServiceLike } = {
+      get: () => undefined,
       locale: {
         register: () => () => {},
         bind: () => (key) => (key === 'tab.title' ? 'Side Question' : key),
@@ -210,9 +211,20 @@ describe('client/ui & native dsh-sidebar-chat integration', () => {
       effect(fn) {
         fn();
       },
+      inject(services, callback) {
+        if (services.includes('workspaces')) callback(ctx);
+      },
     };
 
-    apply(ctx);
+    // The Cordis parent context rejects direct reads of undeclared services.
+    apply(new Proxy(ctx, {
+      get(target, property, receiver) {
+        if (property === 'workspaces' || property === 'remote') {
+          throw new Error(`cannot get property "${property}" without inject`);
+        }
+        return Reflect.get(target, property, receiver);
+      },
+    }));
     expect(PLUGIN_ID).toBe('dsh-side-question');
     expect(pillInject).toBeDefined();
 

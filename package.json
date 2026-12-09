@@ -1,6 +1,6 @@
 {
   "name": "dsh-side-question",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Selection-driven native right-sidebar side-question plugin powered by dsh-sidebar-chat with bounded local context for DeepSeek Harness",
   "icon": "./icon.svg",

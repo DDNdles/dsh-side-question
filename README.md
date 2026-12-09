@@ -69,6 +69,8 @@
 
 ## 安装与使用
 
+`0.1.3` 修复了 DSH Desktop `0.2.2-rc.5` 中划选聊天正文时只显示「引用文本」的问题。
+
 ### 运行要求
 
 | 依赖 | 要求 | 说明 |
@@ -79,7 +81,7 @@
 
 ### 安装插件（先装依赖 `dsh-sidebar-chat`）
 
-从 Releases 分别下载 [`dsh-sidebar-chat-0.1.3.tgz`](https://github.com/DDNdles/dsh-sidebar-chat/releases) 与 [`dsh-side-question-0.1.2.tgz`](https://github.com/DDNdles/dsh-side-question/releases)，或从源码打包：
+从 Releases 分别下载 [`dsh-sidebar-chat-0.1.3.tgz`](https://github.com/DDNdles/dsh-sidebar-chat/releases) 与 [`dsh-side-question-0.1.3.tgz`](https://github.com/DDNdles/dsh-side-question/releases)，或从源码打包：
 
 ```bash
 git clone https://github.com/DDNdles/dsh-side-question.git
@@ -93,17 +95,17 @@ npm pack --pack-destination ~/.dsh/plugin-cache
 
 ```bash
 dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-sidebar-chat-0.1.3.tgz
-dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-side-question-0.1.2.tgz
+dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-side-question-0.1.3.tgz
 ```
 
 **方式二：Desktop 客户端安装**
 
-在客户端 **设置 → 插件 → 从文件安装** 中依次安装 `dsh-sidebar-chat-0.1.3.tgz` 与 `dsh-side-question-0.1.2.tgz`，或在客户端退出后通过内置 CLI 安装并重启：
+在客户端 **设置 → 插件 → 从文件安装** 中依次安装 `dsh-sidebar-chat-0.1.3.tgz` 与 `dsh-side-question-0.1.3.tgz`，或在客户端退出后通过内置 CLI 安装并重启：
 
 ```powershell
 $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
 & $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-sidebar-chat-0.1.3.tgz"
-& $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-side-question-0.1.2.tgz"
+& $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-side-question-0.1.3.tgz"
 ```
 
 <img alt="04" src=".github/assets/route-04.svg" width="100%" />

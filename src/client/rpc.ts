@@ -53,7 +53,8 @@ export async function attachSideContext(
   payload: AttachSideContextInput,
   signal?: AbortSignal,
 ): Promise<AttachSideContextResult> {
-  const namespace = (ctx.get?.('remote') ?? ctx.remote)?.dshSideQuestion;
+  const remote = typeof ctx.get === 'function' ? ctx.get('remote') : ctx.remote;
+  const namespace = remote?.dshSideQuestion;
   const method = namespace?.attachContext;
   if (typeof method === 'function') {
     return unwrapRemote<AttachSideContextResult>(await method.call(namespace, payload, signal));

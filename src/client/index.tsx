@@ -129,7 +129,6 @@ interface TextInteractionRequest {
 export interface ClientContext extends RpcContext {
   locale: LocaleRuntime;
   sessions: SessionsServiceLike;
-  workspaces?: WorkspacesServiceLike;
   conversation: ConversationServiceLike;
   dshSidebarChat: DshSidebarChatService;
   sidebarRight?: SidebarRightController;
@@ -302,7 +301,7 @@ export function apply(ctx: ClientContext): void {
   let injectedWorkspaces: WorkspacesServiceLike | undefined;
   let disposed = false;
 
-  const getWorkspaces = (): WorkspacesServiceLike | undefined => injectedWorkspaces ?? ctx.workspaces;
+  const getWorkspaces = (): WorkspacesServiceLike | undefined => injectedWorkspaces;
 
   const trackHiddenSession = (sideSessionId: string) => {
     if (!sideSessionId) return;
@@ -505,9 +504,6 @@ export function apply(ctx: ClientContext): void {
         }
       });
     });
-  }
-  if (ctx.workspaces) {
-    schedulePersistedReconciliation();
   }
 
   ctx.effect(
