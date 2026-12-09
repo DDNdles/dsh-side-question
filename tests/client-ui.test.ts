@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { apply, inject, PLUGIN_ID, type ClientContext } from '../src/client/index.js';
+import {
+  apply,
+  buildHiddenRowsCss,
+  inject,
+  PLUGIN_ID,
+  resolveParentWorkspaceId,
+  type ClientContext,
+  type WorkspacesServiceLike,
+} from '../src/client/index.js';
 import { SelectionPill } from '../src/client/SelectionPill.js';
 
 describe('client/ui & native dsh-sidebar-chat integration', () => {
@@ -32,19 +40,52 @@ describe('client/ui & native dsh-sidebar-chat integration', () => {
     expect(html).toContain('Ctrl+E');
   });
 
-  it('creates a detached blank session, opens it via dsh-sidebar-chat interactive mode, and inserts native quote chip', async () => {
+  it('resolves parent workspaceId and builds CSS rules to hide active side-question rows', () => {
+    const workspaces: WorkspacesServiceLike = {
+      list: {
+        getSnapshot: () => ({
+          items: [
+            { workspaceId: 'ws-alpha', path: 'D:\\workspace\\demo\\', sessionIds: ['parent-1'] },
+            { workspaceId: 'ws-beta', path: 'D:/workspace/other', sessionIds: ['other-1'] },
+          ],
+          archivedSessionIds: [],
+          phase: 'ready',
+        }),
+      },
+    };
+
+    expect(resolveParentWorkspaceId('parent-1', 'D:/workspace/other', workspaces)).toBe('ws-alpha');
+    expect(resolveParentWorkspaceId('unlisted-session', 'd:/workspace/demo', workspaces)).toBe('ws-alpha');
+    expect(resolveParentWorkspaceId('unknown', 'D:/no-match', workspaces)).toBeUndefined();
+    expect(buildHiddenRowsCss(['side-1', 'side-2'])).toBe(
+      '[data-row-key="session:side-1"] { display: none !important; }\n[data-row-key="session:side-2"] { display: none !important; }',
+    );
+  });
+
+  it('creates a workspace-attached session, opens it via dsh-sidebar-chat interactive mode, inserts native quote chip, and auto-archives non-blank sessions on tab close', async () => {
     let createdCount = 0;
     const createCalls: unknown[] = [];
     const sidebarOpens: unknown[] = [];
     const insertedQuotes: Array<{ scope: unknown; text: string }> = [];
     const focusCalls: unknown[] = [];
     const rpcCalls: unknown[] = [];
+    const archiveCalls: Array<{ id: string; options?: { stopActivity?: boolean } }> = [];
+    const archivedSessionIds: string[] = [];
+    const workspaceListeners = new Set<() => void>();
     const retainState = new Map<string, { referenceCount: number; retainedBy: Record<string, number> }>();
     const retainListeners = new Map<string, Set<() => void>>();
+    const sessionSummaries: Record<string, { cwd?: string; blank?: boolean; running?: boolean }> = {
+      'parent-1': { cwd: 'D:/workspace/demo', blank: false },
+      'side-1': { cwd: 'D:/workspace/demo', blank: false, running: false },
+      'side-2': { cwd: 'D:/workspace/demo', blank: true, running: false },
+    };
     let pillInject: ((sessionId: string) => { onSideQuestion?: (id: string, q: string, ex?: string) => void }) | undefined;
 
     const notifyRetain = (id: string) => {
       for (const fn of retainListeners.get(id) ?? []) fn();
+    };
+    const notifyWorkspaces = () => {
+      for (const fn of workspaceListeners) fn();
     };
 
     const ctx: ClientContext = {
@@ -52,14 +93,30 @@ describe('client/ui & native dsh-sidebar-chat integration', () => {
         register: () => () => {},
         bind: () => (key) => (key === 'tab.title' ? 'Side Question' : key),
       },
+      workspaces: {
+        list: {
+          getSnapshot: () => ({
+            items: [{ workspaceId: 'ws-demo', path: 'D:/workspace/demo', sessionIds: ['parent-1'] }],
+            archivedSessionIds: [...archivedSessionIds],
+            phase: 'ready',
+          }),
+          subscribe(listener) {
+            workspaceListeners.add(listener);
+            return () => workspaceListeners.delete(listener);
+          },
+        },
+        async archiveSession(sessionId, options) {
+          archiveCalls.push({ id: sessionId, options });
+          if (!archivedSessionIds.includes(sessionId)) {
+            archivedSessionIds.push(sessionId);
+            notifyWorkspaces();
+          }
+        },
+      },
       sessions: {
         list: {
           getSnapshot: () => ({
-            byId: {
-              'parent-1': { cwd: 'D:/workspace/demo' },
-              'side-1': { cwd: 'D:/workspace/demo' },
-              'side-2': { cwd: 'D:/workspace/demo' },
-            },
+            byId: sessionSummaries,
           }),
         },
         async create(opts) {
@@ -159,11 +216,11 @@ describe('client/ui & native dsh-sidebar-chat integration', () => {
     expect(PLUGIN_ID).toBe('dsh-side-question');
     expect(pillInject).toBeDefined();
 
-    // 1. First side-question click creates a detached blank session (cwd only, no workspaceId)
+    // 1. First side-question click attaches to parent's workspaceId (never creating Ungrouped)
     pillInject!('parent-1').onSideQuestion!('parent-1', 'first quote', 'first excerpt');
     await new Promise((r) => setTimeout(r, 30));
 
-    expect(createCalls).toEqual([{ cwd: 'D:/workspace/demo' }]);
+    expect(createCalls).toEqual([{ workspaceId: 'ws-demo' }]);
     expect(sidebarOpens).toEqual([
       {
         sessionId: 'side-1',
@@ -175,9 +232,9 @@ describe('client/ui & native dsh-sidebar-chat integration', () => {
     expect(insertedQuotes).toEqual([{ scope: { scopeSessionId: 'side-1' }, text: 'first quote' }]);
     expect(focusCalls.length).toBeGreaterThanOrEqual(1);
     expect(rpcCalls).toHaveLength(1);
-    // Bridge tempRef was released after sidebarChat took over
     expect(retainState.get('side-1')?.retainedBy.sideQuestion).toBe(0);
     expect(retainState.get('side-1')?.retainedBy.sidebarChat).toBe(1);
+    expect(archiveCalls).toHaveLength(0);
 
     // 2. Second click while sidebar tab is still open reuses side-1 and appends a second native quote chip
     pillInject!('parent-1').onSideQuestion!('parent-1', 'second quote', 'second excerpt');
@@ -187,13 +244,25 @@ describe('client/ui & native dsh-sidebar-chat integration', () => {
     expect(insertedQuotes).toHaveLength(2);
     expect(insertedQuotes[1]).toEqual({ scope: { scopeSessionId: 'side-1' }, text: 'second quote' });
 
-    // 3. Closing the sidebar tab drops referenceCount to 0 -> next click creates a fresh side-2 session
+    // 3. Closing the non-blank sidebar tab triggers auto-archive with stopActivity: true
     retainState.set('side-1', { referenceCount: 0, retainedBy: { sidebarChat: 0, sideQuestion: 0 } });
+    notifyRetain('side-1');
+    await new Promise((r) => setTimeout(r, 40));
+
+    expect(archiveCalls).toEqual([{ id: 'side-1', options: { stopActivity: true } }]);
+
+    // 4. Next click creates a fresh side-2 session; closing it while still blank skips archiveSession
     pillInject!('parent-1').onSideQuestion!('parent-1', 'fresh quote', 'fresh excerpt');
     await new Promise((r) => setTimeout(r, 30));
 
     expect(createCalls).toHaveLength(2);
     expect(sidebarOpens.at(-1)).toMatchObject({ sessionId: 'side-2', interactive: true });
     expect(insertedQuotes.at(-1)).toEqual({ scope: { scopeSessionId: 'side-2' }, text: 'fresh quote' });
+
+    retainState.set('side-2', { referenceCount: 0, retainedBy: { sidebarChat: 0, sideQuestion: 0 } });
+    notifyRetain('side-2');
+    await new Promise((r) => setTimeout(r, 40));
+
+    expect(archiveCalls).toHaveLength(1);
   });
 });

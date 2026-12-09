@@ -1,6 +1,6 @@
 {
   "name": "dsh-side-question",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Selection-driven native right-sidebar side-question plugin powered by dsh-sidebar-chat with bounded local context for DeepSeek Harness",
   "icon": "./icon.svg",
@@ -70,6 +70,7 @@
       "inject": [
         "dsh-sidebar-chat",
         "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-workspace-controller",
         "@deepseek-ai/dsh-client-connection",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-chat",

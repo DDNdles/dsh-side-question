@@ -50,27 +50,28 @@ Natives Seitenleisten-Seitenfrage-Plugin für DeepSeek Harness (DSH). Erfordert 
 | **Sidebar Surface** | Interrupts main thread | Replaces main view | **1:1 native interactive sidebar via `dsh-sidebar-chat`** |
 | **Quote Rendering** | Main composer only | Manual copy-paste | **Native `insertQuote` chip + `dsh-message-quotes` cards** |
 | **Context Sent** | Full transcript + tool output | Clones entire parent log | **Fresh blank session + bounded local window (≤ 1,600 chars)** |
-| **Left Session List** | In main session | Adds forked session | **Detached from workspaces — zero sidebar clutter** |
+| **Left Session List** | In main session | Adds forked session | **Attached to parent workspace (no Ungrouped), hidden while open, auto-archived on close** |
 | **Footprint** | — | Heavy | **Minimal: no settings page, no custom chat UI** |
 
 <img alt="02" src="../assets/route-02.svg" width="100%" />
 
 ## Bounded Context
 
-1. **Fresh Detached Native Session**: Creates a blank session via `ctx.sessions.create({ cwd })` (no `workspaceId`, so it never clutters the left workspace list) and opens it natively in `dsh-sidebar-chat` (`interactive: true`).
-2. **Native Quote Chip**: Calls `ctx.conversation.input.for(scope).insertQuote(quote)` and focuses the native sidebar composer; sent bubbles render natively via `dsh-message-quotes`.
-3. **Session-Scoped Bounded Host Context**: Injects a compact read-only boundary + local excerpt (≤ 1,600 chars, max 4 anchors) via `ctx.systemPrompt.section` ONLY for side-question sessions and mirrors the parent's active model — zero overhead on ordinary sessions.
-4. **Natural Tab Lifecycle**: While the right-sidebar tab stays open, additional Side Question triggers reuse that tab and append new quote chips; closing the tab starts a fresh session next time.
+1. **Workspace-Attached Native Session**: Resolves the parent session's `workspaceId` and creates a blank session via `ctx.sessions.create({ workspaceId })` (so it never spawns an "Ungrouped" folder), opening it natively in `dsh-sidebar-chat` (`interactive: true`).
+2. **Hidden While Active & Auto-Archived on Close**: Hides the active side-question row in the left sidebar while open (no clutter, no unread dot); when the right-sidebar tab closes, non-blank sessions are automatically archived via DSH's native `archiveSession` (still recoverable in Archived view), while unused blank sessions are skipped.
+3. **Native Quote Chip**: Calls `ctx.conversation.input.for(scope).insertQuote(quote)` and focuses the native sidebar composer; sent bubbles render natively via `dsh-message-quotes`.
+4. **Session-Scoped Bounded Host Context**: Injects a compact read-only boundary + local excerpt (≤ 1,600 chars, max 4 anchors) via `ctx.systemPrompt.section` ONLY for side-question sessions and mirrors the parent's active model — zero overhead on ordinary sessions.
+5. **Natural Tab Lifecycle**: While the right-sidebar tab stays open, additional Side Question triggers reuse that tab and append new quote chips; closing the tab archives it and starts a fresh session next time.
 
 <img alt="03" src="../assets/route-03.svg" width="100%" />
 
 ## Installation
 
-Install [`dsh-sidebar-chat-0.1.3.tgz`](https://github.com/DDNdles/dsh-sidebar-chat/releases) first, then [`dsh-side-question-0.1.1.tgz`](https://github.com/DDNdles/dsh-side-question/releases):
+Install [`dsh-sidebar-chat-0.1.3.tgz`](https://github.com/DDNdles/dsh-sidebar-chat/releases) first, then [`dsh-side-question-0.1.2.tgz`](https://github.com/DDNdles/dsh-side-question/releases):
 
 ```bash
 dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-sidebar-chat-0.1.3.tgz
-dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-side-question-0.1.1.tgz
+dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-side-question-0.1.2.tgz
 ```
 
 Desktop CLI:
@@ -78,7 +79,7 @@ Desktop CLI:
 ```powershell
 $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
 & $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-sidebar-chat-0.1.3.tgz"
-& $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-side-question-0.1.1.tgz"
+& $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-side-question-0.1.2.tgz"
 ```
 
 <img alt="04" src="../assets/route-04.svg" width="100%" />

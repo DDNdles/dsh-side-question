@@ -50,7 +50,7 @@
 | **侧边栏形态** | 打断主对话 | 切换主视图 | **1:1 复用 `dsh-sidebar-chat` 原生交互侧边栏** |
 | **前端引用渲染** | 仅主对话输入框 | 需手动复制 | **原生 `insertQuote` 芯片 + `dsh-message-quotes` 气泡卡片** |
 | **发送的上下文** | 整段对话 + 全部工具输出 | 克隆整段父对话历史 | **独立空白会话 + 仅注入局部窗口（≤ 1,600 字符）** |
-| **左侧工作区列表** | 留在主会话 | 新增分支会话 | **脱离工作区挂载，不污染左侧列表** |
+| **左侧工作区列表** | 留在主会话 | 新增分支会话 | **归属同工作区（无「未分组」）、运行中隐藏、关闭自动归档** |
 | **功能体量** | — | 重 | **极简无设置页、无自绘聊天框，卸载即恢复原生引用** |
 
 <img alt="02" src=".github/assets/route-02.svg" width="100%" />
@@ -59,10 +59,11 @@
 
 参考 ZCode `selection_side_chat` 的边界约束思路，但做了彻底精简——**绝不克隆整段父对话历史**：
 
-1. **独立空白原生会话**：首次点击「侧边提问」时通过 `ctx.sessions.create({ cwd })` 创建一个全新空白会话（仅继承目录、不传 `workspaceId`，因此不污染左侧工作区列表），并通过 `dsh-sidebar-chat` 的交互模式（`interactive: true`）直接在右侧原生侧边栏打开。
-2. **前端原生引用芯片**：自动调用 `ctx.conversation.input.for(scope).insertQuote(quote)` 将选中文本插入原生输入框，发送后由 DSH 原生 `dsh-message-quotes` 渲染为标准 `QuotePreview` 卡片。
-3. **宿主侧按会话条件注入局部窗口**：仅当会话属于侧边提问时，宿主侧 `ctx.systemPrompt.section` 才会注入一段紧凑的只读边界与局部上下文窗口（≤ 1,600 字符，最多保留 4 条局部锚点，并同步父会话当前模型）；所有普通会话返回空字符串，**零额外 Token 开销**。
-4. **自然生命周期**：侧边标签打开期间多次划词「侧边提问」会复用到同一原生侧边会话并追加引用芯片；关闭右侧标签后，下次点击自动新开一段干净会话。
+1. **归属同工作区的原生轻量会话**：首次点击「侧边提问」时自动解析父会话所在 `workspaceId` 并通过 `ctx.sessions.create({ workspaceId })` 创建全新空白会话（绝不产生 `未分组` 文件夹），随后以 `dsh-sidebar-chat` 交互模式（`interactive: true`）在右侧原生侧边栏打开。
+2. **运行中隐藏 + 关闭自动归档**：侧边提问打开期间自动隐藏左侧栏对应会话行（不干扰主列表、无未读绿点）；关闭右侧标签页时，若已发过消息则自动调用 DSH 原生 `archiveSession` 归档收起（随时可在「已归档」中找回），空白未发送会话直接跳过。
+3. **前端原生引用芯片**：自动调用 `ctx.conversation.input.for(scope).insertQuote(quote)` 将选中文本插入原生输入框，发送后由 DSH 原生 `dsh-message-quotes` 渲染为标准 `QuotePreview` 卡片。
+4. **宿主侧按会话条件注入局部窗口**：仅当会话属于侧边提问时，宿主侧 `ctx.systemPrompt.section` 才会注入一段紧凑的只读边界与局部上下文窗口（≤ 1,600 字符，最多保留 4 条局部锚点，并同步父会话当前模型）；所有普通会话返回空字符串，**零额外 Token 开销**。
+5. **自然生命周期**：侧边标签打开期间多次划词「侧边提问」会复用到同一原生侧边会话并追加引用芯片；关闭右侧标签后自动归档，下次点击自动新开一段干净会话。
 
 <img alt="03" src=".github/assets/route-03.svg" width="100%" />
 
@@ -78,7 +79,7 @@
 
 ### 安装插件（先装依赖 `dsh-sidebar-chat`）
 
-从 Releases 分别下载 [`dsh-sidebar-chat-0.1.3.tgz`](https://github.com/DDNdles/dsh-sidebar-chat/releases) 与 [`dsh-side-question-0.1.1.tgz`](https://github.com/DDNdles/dsh-side-question/releases)，或从源码打包：
+从 Releases 分别下载 [`dsh-sidebar-chat-0.1.3.tgz`](https://github.com/DDNdles/dsh-sidebar-chat/releases) 与 [`dsh-side-question-0.1.2.tgz`](https://github.com/DDNdles/dsh-side-question/releases)，或从源码打包：
 
 ```bash
 git clone https://github.com/DDNdles/dsh-side-question.git
@@ -92,17 +93,17 @@ npm pack --pack-destination ~/.dsh/plugin-cache
 
 ```bash
 dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-sidebar-chat-0.1.3.tgz
-dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-side-question-0.1.1.tgz
+dsh plugin --profile web add ~/.dsh/plugin-cache/dsh-side-question-0.1.2.tgz
 ```
 
 **方式二：Desktop 客户端安装**
 
-在客户端 **设置 → 插件 → 从文件安装** 中依次安装 `dsh-sidebar-chat-0.1.3.tgz` 与 `dsh-side-question-0.1.1.tgz`，或在客户端退出后通过内置 CLI 安装并重启：
+在客户端 **设置 → 插件 → 从文件安装** 中依次安装 `dsh-sidebar-chat-0.1.3.tgz` 与 `dsh-side-question-0.1.2.tgz`，或在客户端退出后通过内置 CLI 安装并重启：
 
 ```powershell
 $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
 & $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-sidebar-chat-0.1.3.tgz"
-& $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-side-question-0.1.1.tgz"
+& $dsh plugin --profile desktop add "$env:USERPROFILE\.dsh\plugin-cache\dsh-side-question-0.1.2.tgz"
 ```
 
 <img alt="04" src=".github/assets/route-04.svg" width="100%" />
